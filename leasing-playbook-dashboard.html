@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Leasing Playbook Dashboard — Opus Management Group</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #060e1e; color: #e2e8f0; font-family: system-ui, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f1e33; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useRef, useCallback, useEffect } = React;
+
+
+// ── PORTFOLIO CONFIG ──────────────────────────────────────────────────────────
+const PORTFOLIOS = [
+  { id: "capitol",    label: "Capitol Crossings",         agents: ["Laura Lin"],                        properties: [{ name: "Capitol Crossings", yardi: "om-18", units: 279 }] },
+  { id: "tivoli",     label: "Tivoli Park",                agents: ["Sunny Khan"],                       properties: [{ name: "Tivoli Park Apartments", yardi: "om-469", units: 200 }] },
+  { id: "autumn",     label: "Autumn Woods",               agents: ["Adrianna Long"],                    properties: [{ name: "Autumn Woods", yardi: "om-151", units: 296 }] },
+  { id: "cobblestone",label: "Cobblestone",                agents: ["Nicole Gorgoni"],                   properties: [{ name: "Cobblestone Apartments", yardi: "om-6112", units: 320 }] },
+  { id: "macon",      label: "Preserve / Artisan",         agents: ["Zykiriah Whisby"],                  properties: [{ name: "The Preserve at Forest Hill", yardi: "om-461", units: 116 }, { name: "The Artisan", yardi: "om-2074", units: 94 }] },
+  { id: "augusta",    label: "The Pointe at Augusta",      agents: ["Keirra Canzater"],                  properties: [{ name: "The Pointe At Augusta", yardi: "om-2205", units: 296 }] },
+  { id: "merritt",    label: "Costa Vue / Marina Isle",    agents: ["Chloe Wolinski"],                   properties: [{ name: "Costa Vue", yardi: "om-1155", units: 240 }, { name: "Marina Isle", yardi: "om-225", units: 100 }] },
+  { id: "marella",    label: "Marella Bay",                agents: ["Sherrica Staten"],                  properties: [{ name: "Marella Bay", yardi: "om-700", units: 301 }] },
+  { id: "addison",    label: "Addison Cove",               agents: ["Jordan Salaiz"],                    properties: [{ name: "Addison Cove", yardi: "om-630", units: 190 }] },
+  { id: "titusville", label: "Apollo / Ascend",            agents: ["Heather Kasiski"],                  properties: [{ name: "Apollo Landings", yardi: "om-102", units: 116 }, { name: "Ascend3650", yardi: "om-3650", units: 42 }] },
+  { id: "cape",       label: "Harbor Blu / Avana Blu",     agents: ["Ines Rabelo"],                      properties: [{ name: "Harbor Blu", yardi: "om-201", units: 180 }, { name: "Avana Blu", yardi: "om-211", units: 216 }] },
+  { id: "pensacola",  label: "Reserve at Pensacola",       agents: ["Allisha Resmondo"],                 properties: [{ name: "The Reserve at Pensacola", yardi: "om-2702", units: 86 }] },
+  { id: "playa",      label: "Playa Blanca",               agents: ["Krista Martin"],                    properties: [{ name: "Playa Blanca Apartments", yardi: "om-6436", units: 97 }] },
+  { id: "ftmyers",    label: "Ft Myers Portfolio",         agents: ["Briona Ritone", "Amanda Manresa"],  properties: [{ name: "The Cove at 2950", yardi: "om-2950", units: 34 }, { name: "The Lakeside at 2315", yardi: "om-2315", units: 88 }, { name: "The Meridian at 2825", yardi: "om-2825", units: 92 }, { name: "The Enclave at 3726", yardi: "om-3726", units: 144 }, { name: "Paradise Palms Apartments", yardi: "om-2930", units: 89 }] },
+  { id: "virginia",   label: "Virginia Portfolio",         agents: ["Missy Redifer"],                    properties: [{ name: "Ridgecrest Apartments", yardi: "om-73", units: 49 }, { name: "Hillcrest Apartments", yardi: "om-2200", units: 67 }, { name: "Belmont Terrace Apartments", yardi: "om-1500", units: 59 }, { name: "Englewood Apartments", yardi: "om-1742", units: 52 }, { name: "Wakefield Apartments", yardi: "om-1746", units: 48 }, { name: "Summercrest Apartments", yardi: "om-86", units: 92 }] },
+  { id: "crossings",  label: "NY Crossings",               agents: ["Tiffany Evans", "Kimberly Firman"], properties: [{ name: "Pleasant Hill Crossings", yardi: "om-128", units: 142 }, { name: "Brookside Crossings", yardi: "om-312", units: 18 }, { name: "Highland Crossings", yardi: "om-209", units: 18 }, { name: "Grampian Crossings", yardi: "om-9", units: 104 }, { name: "Cedarwood Crossings", yardi: "om-10", units: 284 }] },
+];
+
+// Names that are never real leasing agents
+const EXCLUDED_AGENTS = new Set([
+  "grace april", "kayla kekane", "property website", "not specified", "n/a n/a",
+  "system generated", "portal", "house", "rentcafe.com ils",
+]);
+
+const KNOWN_AGENTS = new Set(PORTFOLIOS.flatMap(p => p.agents.map(a => a.toLowerCase())));
+
+// ── FUZZY PROPERTY MATCHER ───────────────────────────────────────────────────
+// Strips noise words so "Capitol Crossings LLC", "Capitol Crossings Apartments",
+// "Capitol Crossings at Main St" all match "Capitol Crossings"
+const NOISE_WORDS = new Set([
+  "the","at","of","and","&","llc","ltd","inc","co","corp",
+  "apartments","apartment","apts","apt","homes","home",
+  "properties","property","realty","group","community","communities",
+  "residences","residence","living","place","pointe","point",
+  "crossings","crossing","park","gardens","garden","terrace",
+  "village","manor","estates","estate","court","courts",
+  "landing","landings","ridge","hills","hill","lake","lakes",
+  "bay","cove","isle","isles","blue","blu","plaza","square",
+]);
+
+function extractKeywords(name) {
+  return name.toLowerCase()
+    .replace(/[^a-z0-9 ]/g, " ")
+    .split(/\s+/)
+    .filter(w => w.length > 2 && !NOISE_WORDS.has(w));
+}
+
+function fuzzyMatchProperty(candidate, propertyName) {
+  const cKeys = extractKeywords(candidate);
+  const pKeys = extractKeywords(propertyName);
+  if (!cKeys.length || !pKeys.length) return false;
+  // All keywords from the shorter name must appear in the longer
+  const shorter = cKeys.length <= pKeys.length ? cKeys : pKeys;
+  const longer  = cKeys.length <= pKeys.length ? pKeys  : cKeys;
+  return shorter.every(k => longer.some(l => l.includes(k) || k.includes(l)));
+}
+
+function findPortfolioByName(name) {
+  if (!name) return null;
+  const nameLower = name.toLowerCase().trim();
+  // First try exact match
+  for (const p of PORTFOLIOS) {
+    for (const prop of p.properties) {
+      if (prop.name.toLowerCase() === nameLower) return { portfolio: p, prop };
+    }
+  }
+  // Then fuzzy match
+  for (const p of PORTFOLIOS) {
+    for (const prop of p.properties) {
+      if (fuzzyMatchProperty(nameLower, prop.name)) return { portfolio: p, prop };
+    }
+  }
+  return null;
+}
+
+// ── HELPERS ───────────────────────────────────────────────────────────────────
+function pct(num, den) {
+  if (!den || den === 0) return null;
+  return Math.min(100, Math.round((num / den) * 100));
+}
+function avg(arr) {
+  const v = arr.filter(x => x !== null && x !== undefined);
+  if (!v.length) return null;
+  return Math.round(v.reduce((a, b) => a + b, 0) / v.length);
+}
+function parseResponseMinutes(str) {
+  // Returns total minutes, or null if unparseable
+  if (!str || str === "" || str === "-") return null;
+  const s = str.toLowerCase().trim();
+  if (s === "immediate" || s === "0s" || s === "30s") return 0;
+  const d = (s.match(/(\d+)d/) || [])[1] | 0;
+  const h = (s.match(/(\d+)h/) || [])[1] | 0;
+  const m = (s.match(/(\d+)m/) || [])[1] | 0;
+  return d * 1440 + h * 60 + m;
+}
+
+function within20MinScore(mins) {
+  // Returns 1-5 rating + percentage for display
+  if (mins === null) return null;
+  return mins <= 20 ? 1 : 0; // 1 = responded within 20 min, 0 = did not
+}
+
+function within24HrScore(mins) {
+  if (mins === null) return null;
+  return mins <= 1440 ? 1 : 0; // 1 = responded within 24hr, 0 = did not
+}
+
+function rating20Min(pct) {
+  if (pct === null) return null;
+  if (pct >= 90) return 5;
+  if (pct >= 75) return 4;
+  if (pct >= 60) return 3;
+  if (pct >= 40) return 2;
+  return 1;
+}
+function scoreColor(v) {
+  if (v === null || v === undefined) return { bg: "#1a1f2e", text: "#4a5568", border: "#2d3748" };
+  if (v >= 80) return { bg: "#0a2318", text: "#48bb78", border: "#276749" };
+  if (v >= 60) return { bg: "#2d1a00", text: "#ed8936", border: "#7b341e" };
+  return { bg: "#2d0a0a", text: "#fc8181", border: "#822727" };
+}
+function readFileAsText(file) {
+  return new Promise((res, rej) => {
+    const isXlsx = file.name.match(/\.xlsx?$/i);
+    if (!isXlsx) {
+      const r = new FileReader();
+      r.onload = e => res(e.target.result);
+      r.readAsText(file);
+      return;
+    }
+    const r = new FileReader();
+    r.onload = e => {
+      try {
+        const XLSX = window.XLSX;
+        if (!XLSX) { res(""); return; }
+        const wb = XLSX.read(e.target.result, { type: "array" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const tsv = XLSX.utils.sheet_to_csv(ws, { FS: "\t", defval: "" });
+        res(tsv);
+      } catch(err) { rej(err); }
+    };
+    r.readAsArrayBuffer(file);
+  });
+}
+
+// ── PARSERS ───────────────────────────────────────────────────────────────────
+function parseKnockActivity(text) {
+  const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
+  const hi = lines.findIndex(l => l.toLowerCase().startsWith("property,agent,leads"));
+  if (hi === -1) return [];
+  const headers = lines[hi].split(",").map(h => h.trim().toLowerCase());
+  const col  = (row, n) => { const i = headers.indexOf(n); return i >= 0 ? (row[i]||"").trim() : ""; };
+  const colN = (row, n) => { const v = col(row,n).replace(/%|,/g,""); return isNaN(parseFloat(v)) ? 0 : parseFloat(v); };
+  const rows = [];
+  for (let i = hi+1; i < lines.length; i++) {
+    const row = lines[i].split(",");
+    const property = col(row,"property"), agent = col(row,"agent");
+    if (!property || !agent || agent === "-") continue;
+    rows.push({ property, agent, leads: colN(row,"leads"), prospects: colN(row,"prospects"),
+      email: colN(row,"email"), call: colN(row,"call"), text: colN(row,"text"),
+      visits: colN(row,"visits"), applications: colN(row,"applications") });
+  }
+  return rows;
+}
+
+function parseKnockProspect(text) {
+  const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
+  // Try comma-separated first, then tab
+  const hi = lines.findIndex(l => l.toLowerCase().includes("first name") || l.toLowerCase().includes("assigned manager"));
+  if (hi === -1) return [];
+  const sep = lines[hi].includes("\t") ? "\t" : ",";
+  const headers = lines[hi].split(sep).map(h => h.replace(/"/g,"").trim().toLowerCase());
+  const col = (row, n) => { const i = headers.indexOf(n); return i >= 0 ? (row[i]||"").replace(/"/g,"").trim() : ""; };
+  const rows = [];
+  for (let i = hi+1; i < lines.length; i++) {
+    const row = lines[i].split(sep);
+    if (row.length < 5) continue;
+    rows.push({
+      firstName: col(row,"first name"), lastName: col(row,"last name"),
+      email: col(row,"email"), property: col(row,"property"),
+      assignedManager: col(row,"assigned manager"),
+      contactType: col(row,"contact type"),
+      responseTime: col(row,"response time"),
+      tourDate: col(row,"tour date"), status: col(row,"status"),
+    });
+  }
+  return rows;
+}
+
+function parseYardiConversion(text) {
+  const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
+
+  // Try to find a specific property name in header (per-property export)
+  let singleProperty = null;
+  for (let i = 0; i < Math.min(lines.length, 8); i++) {
+    const raw = lines[i].replace(/\t.*$/, "").trim();
+    const m = raw.match(/^(.+?)\s*\(om-/);
+    const candidate = m ? m[1].trim() : raw;
+    if (!candidate || candidate.length < 4 || candidate.toLowerCase().includes("selected")) continue;
+    const knownProp = PORTFOLIOS.flatMap(p => p.properties).find(p => fuzzyMatchProperty(candidate, p.name));
+    if (knownProp) { singleProperty = knownProp.name; break; }
+  }
+
+  // Find header row: col0=Name, col1=Call
+  let hi = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const cols = lines[i].split("\t");
+    if ((cols[0]||"").trim().toLowerCase() === "name" && (cols[1]||"").trim().toLowerCase() === "call") {
+      hi = i; break;
+    }
+  }
+  if (hi === -1) return [];
+
+  const n = v => { const x = parseFloat((v||"").replace(/%|,/g,"")); return isNaN(x) ? 0 : x; };
+  const SKIP = new Set(["first","contact","conversion","ratio","shows","total"]);
+
+  // Build agent name → portfolio lookup from PORTFOLIOS config
+  // Include known Yardi spelling variations
+  const AGENT_ALIASES = {
+    "sherricca staten": "sherrica staten",
+    "heather kasicki": "heather kasiski",
+    "heather e. kasicki": "heather kasiski",
+    "heather e kasicki": "heather kasiski",
+    "kierra canzater": "keirra canzater",
+    "adrianna  long": "adrianna long",
+    "jordan  salaiz": "jordan salaiz",
+    "zykiriah  whisby": "zykiriah whisby",
+    "nicole  gorgoni": "nicole gorgoni",
+    "krista  martin": "krista martin",
+    "ines  rabelo": "ines rabelo",
+    "briona  ritone": "briona ritone",
+    "amanda  manresa": "amanda manresa",
+    "kierra  canzater": "keirra canzater",
+    "kimberly  firman": "kimberly firman",
+    "tiffany  evans": "tiffany evans",
+    "sunny  khan": "sunny khan",
+    "allisha  resmondo": "allisha resmondo",
+    "missy  redifer": "missy redifer",
+    "chloe  wolinski": "chloe wolinski",
+  };
+  const agentToPortfolioId = {};
+  PORTFOLIOS.forEach(p => p.agents.forEach(a => {
+    agentToPortfolioId[a.toLowerCase()] = p.id;
+  }));
+  // Add aliases
+  Object.entries(AGENT_ALIASES).forEach(([alias, canonical]) => {
+    const pid = agentToPortfolioId[canonical];
+    if (pid) agentToPortfolioId[alias] = pid;
+  });
+
+  // If single property, accumulate totals for that property
+  // If all-properties, match each agent row to their portfolio
+  const byPortfolio = {}; // portfolioId -> { leads, shows, applied }
+
+  for (let i = hi + 1; i < lines.length; i++) {
+    const row = lines[i].split("\t");
+    const rawName = (row[0]||"").trim();
+    const name = rawName.replace(/\s+/g, " ");
+    if (!name || SKIP.has(name.toLowerCase())) continue;
+    if (EXCLUDED_AGENTS.has(name.toLowerCase())) continue;
+
+    const leads = n(row[1])+n(row[2])+n(row[3])+n(row[4])+n(row[5])+n(row[6])+n(row[7]);
+    const shows = n(row[9]);
+    const applied = n(row[10]);
+
+    if (singleProperty) {
+      // Per-property file — accumulate everything into that property's portfolio
+      const _spMatch = findPortfolioByName(singleProperty);
+      const pid = _spMatch ? _spMatch.portfolio.id : null;
+      if (pid) {
+        if (!byPortfolio[pid]) byPortfolio[pid] = { leads:0, shows:0, applied:0, property: singleProperty, unassigned: { leads:0, shows:0, applied:0 } };
+        byPortfolio[pid].leads += leads;
+        byPortfolio[pid].shows += shows;
+        byPortfolio[pid].applied += applied;
+      }
+    } else {
+      // Check if this row is a property name (unassigned) for a single-agent portfolio
+      const _nameMatch = findPortfolioByName(name);
+      const nameAsPropertyPid = _nameMatch ? _nameMatch.portfolio.id : null;
+      if (nameAsPropertyPid) {
+        const namePortfolio = PORTFOLIOS.find(p => p.id === nameAsPropertyPid);
+        if (namePortfolio && namePortfolio.agents.length === 1 && (leads > 0 || shows > 0 || applied > 0)) {
+          const pid = nameAsPropertyPid;
+          if (!byPortfolio[pid]) byPortfolio[pid] = { leads:0, shows:0, applied:0, property: null, unassigned: { leads:0, shows:0, applied:0 } };
+          byPortfolio[pid].leads += leads;
+          byPortfolio[pid].shows += shows;
+          byPortfolio[pid].applied += applied;
+          byPortfolio[pid].unassigned.leads += leads;
+          byPortfolio[pid].unassigned.shows += shows;
+          byPortfolio[pid].unassigned.applied += applied;
+        }
+        // Don't continue to agent matching for property-name rows
+      }
+
+      // All-properties file — match agent name to their portfolio
+      const nameLower = name.toLowerCase();
+      // Try exact match, then alias lookup, then fuzzy
+      let pid = agentToPortfolioId[nameLower];
+      if (!pid) {
+        // Try with normalized spacing (collapse double spaces)
+        const nameNorm = nameLower.replace(/\s+/g, " ");
+        pid = agentToPortfolioId[nameNorm];
+      }
+      if (!pid) {
+        // Try alias map
+        const aliased = AGENT_ALIASES[nameLower] || AGENT_ALIASES[nameLower.replace(/\s+/g," ")];
+        if (aliased) pid = agentToPortfolioId[aliased];
+      }
+      if (!pid) {
+        // Fuzzy word match as last resort
+        const nWords = nameLower.replace(/\s+/g," ").split(" ").filter(w => w.length > 2);
+        const match = Object.keys(agentToPortfolioId).find(a => {
+          const aWords = a.split(" ").filter(w => w.length > 2);
+          return aWords.length > 0 && aWords.every(w => nWords.some(nw => nw.includes(w) || w.includes(nw)));
+        });
+        pid = match ? agentToPortfolioId[match] : null;
+      }
+      if (pid && (leads > 0 || shows > 0 || applied > 0)) {
+        if (!byPortfolio[pid]) byPortfolio[pid] = { leads:0, shows:0, applied:0, property: null, unassigned: { leads:0, shows:0, applied:0 } };
+        byPortfolio[pid].leads += leads;
+        byPortfolio[pid].shows += shows;
+        byPortfolio[pid].applied += applied;
+      }
+    }
+  }
+
+  // Return one result per portfolio found
+  return Object.entries(byPortfolio).map(([portfolioId, data]) => ({
+    portfolioId,
+    property: data.property,
+    byAgent: {},
+    totals: { leads: data.leads, shows: data.shows, applied: data.applied },
+    unassigned: data.unassigned || { leads:0, shows:0, applied:0 }
+  }));
+}
+
+
+function parseYardiTrafficDetail(text) {
+  // Tab-separated: Property, Unit, Unit Type, Guest, Date, Event, Agent, Rent, Move In
+  const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
+  const hi = lines.findIndex(l => l.toLowerCase().includes("guest") && l.toLowerCase().includes("agent") && l.toLowerCase().includes("event"));
+  if (hi === -1) return { property: null, tours: [], flags: [] };
+
+  let property = null;
+  for (let i = 0; i < Math.min(hi, 8); i++) {
+    const m = lines[i].match(/^(.+?)\s*\(om-/);
+    if (m) { property = m[1].trim(); break; }
+    const lineClean = lines[i].replace(/\t/g,"").trim();
+    if (lineClean && !lineClean.match(/^(date|code|name|boxscore|traffic|conversion|for selected|property=)/i)) {
+      const knownProp = PORTFOLIOS.flatMap(p => p.properties).find(p =>
+        lineClean.toLowerCase().includes(p.name.toLowerCase())
+      );
+      if (knownProp) { property = knownProp.name; break; }
+    }
+  }
+
+  const headers = lines[hi].split("\t").map(h => h.trim().toLowerCase());
+  const col = (row, n) => { const i = headers.indexOf(n); return i >= 0 ? (row[i]||"").trim() : ""; };
+  const tours = [], flags = [];
+
+  for (let i = hi+1; i < lines.length; i++) {
+    const row = lines[i].split("\t");
+    const event = col(row,"event").toLowerCase();
+    if (event !== "show") continue;
+    const agent = col(row,"agent");
+    const guest = col(row,"guest");
+    if (EXCLUDED_AGENTS.has(agent.toLowerCase())) {
+      flags.push(`⚠️ "${agent}" logged a Show for ${guest || "unknown guest"} — not a leasing agent`);
+    } else {
+      tours.push({ agent, guest });
+    }
+  }
+  return { property, tours, flags };
+}
+
+function parseYardiTrafficSheet(text) {
+  // Per-prospect activity log for CRM compliance
+  const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
+  const hi = lines.findIndex(l => l.toLowerCase().includes("prospect name") && l.toLowerCase().includes("agent"));
+  if (hi === -1) return { property: null, prospects: [] };
+
+  let property = null;
+  for (let i = 0; i < Math.min(hi, 8); i++) {
+    const m = lines[i].match(/^(.+?)\s*\(om-/);
+    if (m) { property = m[1].trim(); break; }
+    const lineClean = lines[i].replace(/\t/g,"").trim();
+    if (lineClean && !lineClean.match(/^(date|code|name|boxscore|traffic|conversion|for selected|property=)/i)) {
+      const knownProp = PORTFOLIOS.flatMap(p => p.properties).find(p =>
+        lineClean.toLowerCase().includes(p.name.toLowerCase())
+      );
+      if (knownProp) { property = knownProp.name; break; }
+    }
+  }
+
+  const headers = lines[hi].split("\t").map(h => h.trim().toLowerCase());
+  const col = (row, n) => { const i = headers.indexOf(n); return i >= 0 ? (row[i]||"").trim() : ""; };
+
+  // Group events by prospect
+  const prospectMap = {};
+  let currentProspect = null;
+
+  for (let i = hi+1; i < lines.length; i++) {
+    const row = lines[i].split("\t");
+    const prospectName = (row[0]||"").trim();
+    if (prospectName && !prospectName.startsWith("\t")) {
+      currentProspect = prospectName;
+      if (!prospectMap[currentProspect]) {
+        prospectMap[currentProspect] = { events: [], source: col(row,"source"), status: col(row,"status") };
+      }
+    }
+    if (currentProspect) {
+      const agent = col(row,"agent");
+      const eventType = col(row,"event type");
+      if (eventType) {
+        prospectMap[currentProspect].events.push({ agent, eventType });
+      }
+    }
+  }
+  return { property, prospects: Object.entries(prospectMap).map(([name, d]) => ({ name, ...d })) };
+}
+
+
+// ── KNOCK RESPONSE TIME PARSER ────────────────────────────────────────────────
+function parseKnockResponseTime(text) {
+  const clean = text.replace(/^\uFEFF/, "");
+  const lines = clean.split("\n").map(l => l.trim()).filter(Boolean);
+  const hi = lines.findIndex(l => l.toLowerCase().replace(/^\uFEFF/,"").includes("group by value") && l.toLowerCase().includes("prospect"));
+  if (hi === -1) return [];
+  const headers = lines[hi].split(",").map(h => h.replace(/^\uFEFF/,"").replace(/"/g,"").trim().toLowerCase());
+  const col  = (row, n) => { const i = headers.indexOf(n); return i >= 0 ? (row[i]||"").replace(/"/g,"").trim() : ""; };
+  const colN = (row, n) => { const v = col(row,n).replace(/%|,/g,""); return isNaN(parseFloat(v)) ? 0 : parseFloat(v); };
+  const rows = [];
+  for (let i = hi+1; i < lines.length; i++) {
+    const row = lines[i].split(",");
+    const property = col(row,"group by value");
+    if (!property || property.toLowerCase() === "total") continue;
+    // Skip metadata rows
+    if (property.match(/^\d{4}-\d{2}-\d{2}$/) || property.length > 60) continue;
+    rows.push({
+      property,
+      prospects: colN(row,"prospect"),
+      immediate: colN(row,"immediate"),
+      lessThan1h: colN(row,"less than1h"),
+      lessThan2h: colN(row,"less than2h"),
+      lessThan6h: colN(row,"less than6h"),
+      never: colN(row,"never"),
+    });
+  }
+  return rows;
+}
+
+// ── KNOCK CALLS PARSER ────────────────────────────────────────────────────────
+function parseKnockCalls(text) {
+  // Strip BOM and split lines
+  const clean = text.replace(/^\uFEFF/, "");
+  const lines = clean.split("\n").map(l => l.trim()).filter(Boolean);
+  const sep = lines[0]?.includes("\t") ? "\t" : ",";
+
+  const hi = lines.findIndex(l => l.toLowerCase().includes("total calls") && l.toLowerCase().includes("answered"));
+  if (hi === -1) return [];
+
+  // Parse headers - strip BOM and quotes
+  const headers = lines[hi].split(sep).map(h => h.replace(/^\uFEFF/, "").replace(/"/g,"").trim().toLowerCase());
+  const propIdx = headers.findIndex(h => h === "property");
+  const tcIdx   = headers.findIndex(h => h === "total calls");
+  const apIdx   = headers.findIndex(h => h === "answered percentage");
+  const aIdx    = headers.findIndex(h => h === "answered");
+  if (propIdx === -1) return [];
+
+  const rows = [];
+  for (let i = hi+1; i < lines.length; i++) {
+    const row = lines[i].split(sep);
+    const property = (row[propIdx]||"").replace(/"/g,"").trim();
+    if (!property || property.toLowerCase() === "total") continue;
+    // Skip metadata rows (date strings, config keys)
+    if (property.match(/^\d{4}-\d{2}-\d{2}$/) || property.length > 50) continue;
+
+    const totalCalls = parseFloat((row[tcIdx]||"0").replace(/%|,/g,"")) || 0;
+    const answered   = parseFloat((row[aIdx]||"0").replace(/%|,/g,"")) || 0;
+    const answeredPct = parseFloat((row[apIdx]||"0").replace(/%/g,"")) || 0;
+    const answerRate = answeredPct > 0 ? Math.round(answeredPct) : (totalCalls > 0 ? Math.round(answered/totalCalls*100) : 0);
+
+    if (totalCalls === 0) continue;
+    rows.push({ property, totalCalls, answered, answerRate });
+  }
+  return rows;
+}
+
+// ── SCORE ENGINE ──────────────────────────────────────────────────────────────
+function computeScores({ knockActivity, knockResponseTime, knockCalls, knockProspects, yardiConversions, yardiTrafficDetails, yardiTrafficSheets }) {
+  const propToPortfolio = {};
+  const propUnits = {};
+  PORTFOLIOS.forEach(p => p.properties.forEach(prop => {
+    propToPortfolio[prop.name.toLowerCase()] = p.id;
+    propUnits[prop.name.toLowerCase()] = prop.units;
+  }));
+
+  const getPid = (name) => {
+    if (!name) return null;
+    const exact = propToPortfolio[name.toLowerCase().trim()];
+    if (exact) return exact;
+    const match = findPortfolioByName(name);
+    return match ? match.portfolio.id : null;
+  };
+  const getUnits = (name) => {
+    if (!name) return 100;
+    const exact = propUnits[name.toLowerCase().trim()];
+    if (exact) return exact;
+    const match = findPortfolioByName(name);
+    return match ? match.prop.units : 100;
+  };
+
+  // Build result buckets per portfolio+agent
+  const results = {};
+  const getKey = (pid, agent) => `${pid}::${agent}`;
+  const getOrCreate = (pid, agent) => {
+    const k = getKey(pid, agent);
+    if (!results[k]) results[k] = {
+      portfolioId: pid, agent,
+      resp20min: [], resp24hr: [],
+      resp20minBulk: null, resp24hrBulk: null,
+      emailRate: [], callRate: [], callAnswerRate: null,
+      leadToTour: [], tourToApp: [],
+      flags: [], properties: [],
+    };
+    return results[k];
+  };
+
+  // ── Knock Activity ──
+  knockActivity.forEach(row => {
+    const pid = getPid(row.property);
+    if (!pid) return;
+    const p = PORTFOLIOS.find(p => p.id === pid);
+    if (!p) return;
+    const matchedAgent = p.agents.find(a => a.toLowerCase() === row.agent.toLowerCase());
+    if (!matchedAgent) return;
+    const r = getOrCreate(pid, matchedAgent);
+    if (!r.properties.includes(row.property)) r.properties.push(row.property);
+    if (row.prospects > 0) {
+      r.emailRate.push(pct(row.email, row.prospects));
+      r.callRate.push(pct(row.call, row.prospects));
+    }
+  });
+
+  // ── Knock Prospects (response time + unassigned flags) ──
+  const unassignedByProp = {}, phoneLeadByProp = {};
+  knockProspects.forEach(row => {
+    const pid = getPid(row.property);
+    if (!pid) return;
+    const p = PORTFOLIOS.find(p => p.id === pid);
+    if (!p) return;
+
+    // Unassigned: manager is a property/building name rather than a real agent
+    const mgr = row.assignedManager.toLowerCase().trim();
+    const isRealAgent = KNOWN_AGENTS.has(mgr) || mgr === "grace april";
+    // Unassigned = manager name fuzzy-matches a property name (not a real person)
+    const isPropertyName = !isRealAgent && (
+      getPid(row.assignedManager) !== null ||
+      fuzzyMatchProperty(row.assignedManager, row.property)
+    );
+    if (isPropertyName) {
+      unassignedByProp[row.property.toLowerCase()] = (unassignedByProp[row.property.toLowerCase()] || 0) + 1;
+    }
+
+    // Anonymous phone leads
+    if (row.contactType.toLowerCase() === "call" && !row.firstName && !row.email) {
+      phoneLeadByProp[row.property.toLowerCase()] = (phoneLeadByProp[row.property.toLowerCase()] || 0) + 1;
+    }
+
+    // Response time — attribute to assigned agent
+    let matchedAgent = p.agents.find(a => a.toLowerCase() === row.assignedManager.toLowerCase());
+
+    // For single-agent properties: if card is assigned to property name, still count it
+    // but flag it as a compliance issue
+    if (!matchedAgent && p.agents.length === 1) {
+      const mgr = row.assignedManager.toLowerCase().trim();
+      const isPropertyName = getPid(row.assignedManager) !== null ||
+        fuzzyMatchProperty(row.assignedManager, row.property);
+      if (isPropertyName) {
+        matchedAgent = p.agents[0];
+        // Track unassigned count per portfolio for flagging
+        const r = getOrCreate(pid, matchedAgent);
+        r._unassignedCount = (r._unassignedCount || 0) + 1;
+      }
+    }
+
+    if (matchedAgent) {
+      const r = getOrCreate(pid, matchedAgent);
+      if (!r.properties.includes(row.property)) r.properties.push(row.property);
+      const mins = parseResponseMinutes(row.responseTime);
+      if (mins !== null) {
+        r.resp20min.push(within20MinScore(mins));
+        r.resp24hr.push(within24HrScore(mins));
+      }
+    }
+  });
+
+  // ── Knock Response Time (all-properties report) ──
+  knockResponseTime.forEach(row => {
+    const pid = getPid(row.property);
+    if (!pid) return;
+    const p = PORTFOLIOS.find(p => p.id === pid);
+    if (!p) return;
+    if (row.prospects === 0) return;
+    // ≤20 min = Immediate only (≤5 min is closest bucket)
+    const resp20 = Math.round(row.immediate / row.prospects * 100);
+    // ≤24 hr = everything except Never and Na
+    const responded24 = row.immediate + row.lessThan1h + row.lessThan2h + row.lessThan6h;
+    const resp24 = Math.round(Math.min(responded24, row.prospects) / row.prospects * 100);
+    p.agents.forEach(agent => {
+      const r = getOrCreate(pid, agent);
+      if (!r.properties.includes(row.property)) r.properties.push(row.property);
+      r.resp20minBulk = resp20;
+      r.resp24hrBulk = resp24;
+    });
+  });
+
+  // ── Knock Calls (all-properties report) ──
+  knockCalls.forEach(row => {
+    const pid = getPid(row.property);
+    if (!pid) return;
+    const p = PORTFOLIOS.find(p => p.id === pid);
+    if (!p) return;
+    if (row.totalCalls === 0) return;
+    const answerRate = row.answerRate || Math.round(row.answered / row.totalCalls * 100);
+    p.agents.forEach(agent => {
+      const r = getOrCreate(pid, agent);
+      r.callAnswerRate = answerRate;
+    });
+  });
+
+  // Attach unassigned + phone flags
+  PORTFOLIOS.forEach(p => {
+    p.agents.forEach(agent => {
+      const k = getKey(p.id, agent);
+      if (!results[k]) return;
+      let unassigned = 0;
+      p.properties.forEach(prop => { unassigned += unassignedByProp[prop.name.toLowerCase()] || 0; });
+      if (unassigned > 0) results[k].flags.push(`🚩 ${unassigned} prospect card(s) unassigned to an agent`);
+
+      p.properties.forEach(prop => {
+        const count = phoneLeadByProp[prop.name.toLowerCase()] || 0;
+        const threshold = Math.ceil(prop.units * 0.07);
+        if (count >= threshold) results[k].flags.push(`⚠️ ${prop.name}: ${count} anonymous phone leads (>${threshold} threshold for ${prop.units} units)`);
+      });
+      // Flag low call rate
+      const callAvg = avg(results[k].callRate);
+      if (callAvg !== null && callAvg < 40) results[k].flags.push(`🚩 Call rate is ${callAvg}% — agents should be calling every prospect`);
+
+      // Flag unassigned cards (single-agent properties where cards were assigned to property name)
+      if (results[k]._unassignedCount > 0) {
+        results[k].flags.push(`🚩 ${results[k]._unassignedCount} prospect card(s) not assigned to ${results[k].agent} — assigned to property name instead`);
+      }
+    });
+  });
+
+  // ── Yardi Conversion Ratios (lead→tour, tour→app) ──
+  yardiConversions.forEach(conv => {
+    const pid = conv.portfolioId || getPid(conv.property);
+    if (!pid) return;
+    const p = PORTFOLIOS.find(p => p.id === pid);
+    if (!p) return;
+
+    const totalLeads = conv.totals?.leads || 0;
+    const totalShows = conv.totals?.shows || 0;
+    const totalApps  = conv.totals?.applied || 0;
+
+    p.agents.forEach(agent => {
+      const r = getOrCreate(pid, agent);
+      if (conv.property && !r.properties.includes(conv.property)) r.properties.push(conv.property);
+      if (totalLeads > 0) r.leadToTour.push(pct(totalShows, totalLeads));
+      if (totalShows > 0) r.tourToApp.push(pct(totalApps, totalShows));
+      // Flag unassigned leads/shows in Yardi
+      const u = conv.unassigned;
+      if (u && (u.leads > 0 || u.shows > 0)) {
+        r.flags.push(`🚩 Yardi: ${u.leads} lead(s) and ${u.shows} show(s) logged under property name — not assigned to ${agent}`);
+      }
+    });
+  });
+
+  // ── Yardi Traffic Detail flags ──
+  yardiTrafficDetails.forEach(td => {
+    if (!td.property) return;
+    const pid = getPid(td.property);
+    if (!pid) return;
+    const p = PORTFOLIOS.find(p => p.id === pid);
+    if (!p) return;
+
+    td.flags.forEach(flag => {
+      p.agents.forEach(agent => {
+        const r = getOrCreate(pid, agent);
+        r.flags.push(flag);
+      });
+    });
+
+    // Flag tours by agents not on the roster for this property
+    td.tours.forEach(tour => {
+      const isRosterAgent = p.agents.some(a => a.toLowerCase() === tour.agent.toLowerCase());
+      if (!isRosterAgent && !EXCLUDED_AGENTS.has(tour.agent.toLowerCase())) {
+        p.agents.forEach(agent => {
+          const r = getOrCreate(pid, agent);
+          if (!r.flags.some(f => f.includes(tour.agent))) {
+            r.flags.push(`⚠️ Tour by "${tour.agent}" who is not on this property's roster`);
+          }
+        });
+      }
+    });
+  });
+
+  // ── Yardi Traffic Sheet — CRM compliance + unassigned cards ──
+  yardiTrafficSheets.forEach(ts => {
+    if (!ts.property) return;
+    const pid = getPid(ts.property);
+    if (!pid) return;
+    const p = PORTFOLIOS.find(p => p.id === pid);
+    if (!p) return;
+
+    // Unassigned cards: agent field is a property name, not a real person
+    const unassignedProspects = ts.prospects.filter(prospect => {
+      const agentLower = (prospect.agent || "").toLowerCase().trim();
+      if (!agentLower) return false;
+      if (KNOWN_AGENTS.has(agentLower)) return false;
+      if (agentLower === "grace april") return false;
+      // If agent name fuzzy matches a property name, it's unassigned
+      return getPid(prospect.agent) !== null || fuzzyMatchProperty(prospect.agent, ts.property);
+    });
+
+    if (unassignedProspects.length > 0) {
+      p.agents.forEach(agent => {
+        const r = getOrCreate(pid, agent);
+        r.flags.push(`🚩 ${unassignedProspects.length} prospect card(s) unassigned in Yardi — agent name shows as property name`);
+      });
+    }
+
+    // No activity after tour
+    const noPostTourActivity = ts.prospects.filter(prospect => {
+      const hasShow = prospect.events.some(e => e.eventType.toLowerCase() === "show");
+      if (!hasShow) return false;
+      const showIdx = prospect.events.findIndex(e => e.eventType.toLowerCase() === "show");
+      const postShowEvents = prospect.events.slice(showIdx + 1);
+      return postShowEvents.length === 0;
+    });
+
+    if (noPostTourActivity.length > 0) {
+      p.agents.forEach(agent => {
+        const r = getOrCreate(pid, agent);
+        r.flags.push(`🚩 ${noPostTourActivity.length} prospect(s) have no activity logged after tour: ${noPostTourActivity.map(p => p.name).join(", ")}`);
+      });
+    }
+  });
+
+  // ── Build final scored list ──
+  return Object.values(results).map(r => ({
+    portfolioId: r.portfolioId,
+    agent: r.agent,
+    properties: r.properties,
+    scores: {
+      resp20min:  r.resp20min.length ? Math.round(r.resp20min.reduce((a,b)=>a+b,0) / r.resp20min.length * 100) : (r.resp20minBulk ?? null),
+      resp24hr:   r.resp24hr.length  ? Math.round(r.resp24hr.reduce((a,b)=>a+b,0)  / r.resp24hr.length  * 100) : (r.resp24hrBulk ?? null),
+      leadToTour: avg(r.leadToTour),
+      tourToApp:  avg(r.tourToApp),
+      emailRate:  avg(r.emailRate),
+      callRate:   avg(r.callRate),
+    },
+    flags: [...new Set(r.flags)],
+  }));
+}
+
+// ── UI ────────────────────────────────────────────────────────────────────────
+function ScorePill({ value, label, rating }) {
+  const c = scoreColor(value);
+  const ratingColors = ["","#fc8181","#f6ad55","#faf089","#68d391","#4299e1"];
+  return (
+    <div style={{ textAlign: "center", minWidth: 64 }}>
+      <div style={{
+        display: "inline-block", padding: "4px 12px", borderRadius: 99,
+        background: c.bg, color: c.text, border: `1px solid ${c.border}`,
+        fontWeight: 700, fontSize: 13, fontFamily: "'IBM Plex Mono', monospace", letterSpacing: 0.3,
+      }}>
+        {value !== null ? `${value}%` : "—"}
+      </div>
+      {rating !== undefined && rating !== null && (
+        <div style={{
+          display: "inline-block", marginLeft: 5, padding: "2px 7px", borderRadius: 99,
+          background: "#1a2535", border: `1px solid ${ratingColors[rating] || "#2d3748"}`,
+          color: ratingColors[rating] || "#4a5568",
+          fontWeight: 700, fontSize: 11, fontFamily: "'IBM Plex Mono', monospace",
+        }}>
+          {rating}/5
+        </div>
+      )}
+      {label && <div style={{ fontSize: 10, color: "#4a5568", marginTop: 3, letterSpacing: 0.5 }}>{label}</div>}
+    </div>
+  );
+}
+
+function MultiUploadZone({ label, hint, color, onFiles, onRemove, files }) {
+  const inputRef = useRef();
+  const handleDrop = useCallback(e => { e.preventDefault(); onFiles([...e.dataTransfer.files]); }, [onFiles]);
+  const handleChange = useCallback(e => onFiles([...e.target.files]), [onFiles]);
+  return (
+    <div
+      onDragOver={e => e.preventDefault()} onDrop={handleDrop}
+      style={{
+        border: files.length ? `1.5px solid ${color}` : "1.5px dashed #2d3748",
+        borderRadius: 10, padding: "14px 18px",
+        background: files.length ? `${color}12` : "#0d1117",
+        transition: "all 0.2s", flex: "1 1 200px",
+      }}
+    >
+      <input ref={inputRef} type="file" accept=".csv,.xlsx,.xls,.txt" multiple style={{ display: "none" }} onChange={handleChange} />
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+        <div style={{ fontSize: 10, color: "#4a5568", textTransform: "uppercase", letterSpacing: 1.2 }}>{label}</div>
+        <div style={{ display: "flex", gap: 6 }}>
+          {files.length > 0 && (
+            <button onClick={e => { e.stopPropagation(); onRemove(); }} style={{
+              background: "#742a2a", color: "#feb2b2", border: "none", borderRadius: 4,
+              fontSize: 10, padding: "2px 7px", cursor: "pointer", fontWeight: 600,
+            }}>Clear all</button>
+          )}
+          <button onClick={e => { e.stopPropagation(); inputRef.current?.click(); }} style={{
+            background: "#1a2535", color: color, border: `1px solid ${color}40`, borderRadius: 4,
+            fontSize: 10, padding: "2px 7px", cursor: "pointer", fontWeight: 600,
+          }}>+ Add</button>
+        </div>
+      </div>
+      {files.length === 0
+        ? <div onClick={() => inputRef.current?.click()} style={{ fontWeight: 600, fontSize: 13, color: "#4a5568", cursor: "pointer" }}>{hint}</div>
+        : files.map((f, i) => (
+          <div key={i} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 3 }}>
+            <div style={{ fontSize: 12, color, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "80%" }}>✓ {f.name}</div>
+            <button onClick={e => { e.stopPropagation(); onRemove(i); }} style={{
+              background: "none", color: "#4a5568", border: "none",
+              fontSize: 14, cursor: "pointer", padding: "0 4px", lineHeight: 1,
+            }}>×</button>
+          </div>
+        ))
+      }
+    </div>
+  );
+}
+
+function StatCard({ label, value, color }) {
+  return (
+    <div style={{ background: "#0d1117", border: `1px solid ${color}30`, borderRadius: 12, padding: "18px 22px", flex: "1 1 150px" }}>
+      <div style={{ fontSize: 10, color: "#4a5568", textTransform: "uppercase", letterSpacing: 1.2, marginBottom: 8 }}>{label}</div>
+      <div style={{ fontSize: 28, fontWeight: 800, color, fontFamily: "'IBM Plex Mono', monospace" }}>
+        {value !== null ? `${value}%` : "—"}
+      </div>
+    </div>
+  );
+}
+
+
+// ── FILE TAG MODAL ────────────────────────────────────────────────────────────
+function FileTagModal({ files, onConfirm, onCancel }) {
+  const [portfolioIds, setPortfolioIds] = useState([]);
+  const [agent, setAgent] = useState("");
+  const singlePortfolio = portfolioIds.length === 1 ? PORTFOLIOS.find(p => p.id === portfolioIds[0]) : null;
+  const toggle = id => setPortfolioIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  return (
+    <div style={{position:"fixed",inset:0,background:"#000a",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+      <div style={{background:"#0d1117",border:"1px solid #2d3748",borderRadius:16,padding:28,maxWidth:480,width:"100%",maxHeight:"85vh",display:"flex",flexDirection:"column",gap:12}}>
+        <div style={{fontWeight:700,fontSize:16}}>Tag your uploads</div>
+        <div style={{fontSize:12,color:"#4a5568"}}>Which property do these {files.length} file{files.length!==1?"s":""} belong to?</div>
+        <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+          {files.map((f,i)=><span key={i} style={{background:"#1a2535",borderRadius:4,padding:"2px 8px",fontSize:11,color:"#4299e1"}}>📄 {f.name}</span>)}
+        </div>
+        <div style={{fontSize:10,color:"#4a5568",textTransform:"uppercase",letterSpacing:1}}>Select property / portfolio</div>
+        <label onClick={()=>setPortfolioIds(portfolioIds.length===PORTFOLIOS.length?[]:PORTFOLIOS.map(p=>p.id))} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 12px",cursor:"pointer",background:"#1a2535",border:"1px solid #2d3748",borderRadius:8,marginBottom:4}}>
+          <div style={{width:16,height:16,borderRadius:4,border:`2px solid ${portfolioIds.length===PORTFOLIOS.length?"#4299e1":"#2d3748"}`,background:portfolioIds.length===PORTFOLIOS.length?"#4299e1":portfolioIds.length>0?"#2b4a6b":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+            {portfolioIds.length===PORTFOLIOS.length&&<span style={{color:"#fff",fontSize:10,fontWeight:700}}>✓</span>}
+            {portfolioIds.length>0&&portfolioIds.length<PORTFOLIOS.length&&<span style={{color:"#fff",fontSize:12,fontWeight:700}}>−</span>}
+          </div>
+          <div style={{fontSize:13,fontWeight:700,color:"#e2e8f0"}}>Select All ({PORTFOLIOS.length} portfolios)</div>
+        </label>
+        <div style={{overflowY:"auto",flex:1,display:"flex",flexDirection:"column",gap:5}}>
+          {PORTFOLIOS.map(p=>(
+            <label key={p.id} onClick={()=>toggle(p.id)} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",cursor:"pointer",background:portfolioIds.includes(p.id)?"#1a3a5c":"#080c12",border:portfolioIds.includes(p.id)?"1px solid #4299e1":"1px solid #1a2535",borderRadius:8,transition:"all 0.15s"}}>
+              <div style={{width:16,height:16,borderRadius:4,border:`2px solid ${portfolioIds.includes(p.id)?"#4299e1":"#2d3748"}`,background:portfolioIds.includes(p.id)?"#4299e1":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+                {portfolioIds.includes(p.id)&&<span style={{color:"#fff",fontSize:10,fontWeight:700}}>✓</span>}
+              </div>
+              <div>
+                <div style={{fontSize:13,fontWeight:600,color:portfolioIds.includes(p.id)?"#e2e8f0":"#718096"}}>{p.label}</div>
+                <div style={{fontSize:10,color:"#4a5568"}}>{p.agents.join(", ")}</div>
+              </div>
+            </label>
+          ))}
+        </div>
+        {singlePortfolio&&singlePortfolio.agents.length>1&&(
+          <div>
+            <div style={{fontSize:10,color:"#4a5568",textTransform:"uppercase",letterSpacing:1,marginBottom:6}}>Agent (optional)</div>
+            <select value={agent} onChange={e=>setAgent(e.target.value)} style={{width:"100%",background:"#080c12",border:"1px solid #2d3748",color:agent?"#e2e8f0":"#4a5568",borderRadius:8,padding:"9px 12px",fontSize:13,cursor:"pointer"}}>
+              <option value="">— All agents —</option>
+              {singlePortfolio.agents.map(a=><option key={a} value={a}>{a}</option>)}
+            </select>
+          </div>
+        )}
+        <div style={{display:"flex",gap:10,justifyContent:"flex-end"}}>
+          <button onClick={onCancel} style={{background:"none",border:"1px solid #2d3748",color:"#4a5568",borderRadius:8,padding:"9px 20px",fontSize:13,cursor:"pointer"}}>Cancel</button>
+          <button onClick={()=>onConfirm(portfolioIds,agent)} disabled={!portfolioIds.length} style={{background:portfolioIds.length?"linear-gradient(135deg,#2b6cb0,#4299e1)":"#1a2535",color:portfolioIds.length?"#fff":"#4a5568",border:"none",borderRadius:8,padding:"9px 20px",fontSize:13,fontWeight:700,cursor:portfolioIds.length?"pointer":"not-allowed"}}>Confirm</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Dashboard() {
+  const [files, setFiles] = useState({ knockActivity: [], knockResponseTime: [], knockCalls: [], knockProspects: [], yardiConversions: [], yardiTrafficDetails: [], yardiTrafficSheets: [] });
+  const [results, setResults] = useState(null);
+  const [processing, setProcessing] = useState(false);
+  const [status, setStatus] = useState("");
+  const [expanded, setExpanded] = useState(null);
+  const [activeTab, setActiveTab] = useState("all");
+
+  // Load SheetJS for Excel parsing
+  useEffect(() => {
+    if (window.XLSX) return;
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+    document.head.appendChild(s);
+  }, []);
+
+  const [pendingModal, setPendingModal] = useState(null);
+
+  const setFileGroup = key => newFiles => {
+    if (!newFiles.length) return;
+    setPendingModal({ key, newFiles: [...newFiles] });
+  };
+
+  const confirmModal = (portfolioIds, agent) => {
+    if (!pendingModal) return;
+    const tagged = pendingModal.newFiles.map(file => Object.assign(file, {
+      _portfolioIds: portfolioIds,
+      _portfolioId: portfolioIds[0] || "",
+      _agent: agent,
+    }));
+    setFiles(f => ({ ...f, [pendingModal.key]: [...f[pendingModal.key], ...tagged] }));
+    setPendingModal(null);
+  };
+  const removeFile = (key, idx) => setFiles(f => ({
+    ...f,
+    [key]: idx === undefined ? [] : f[key].filter((_, i) => i !== idx)
+  }));
+
+  const weekLabel = (() => {
+    const now = new Date();
+    const day = now.getDay();
+    const fri = new Date(now); fri.setDate(now.getDate() - ((day + 1) % 7 + 1));
+    const thu = new Date(fri); thu.setDate(fri.getDate() + 6);
+    return `${fri.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${thu.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+  })();
+
+  const runAnalysis = async () => {
+    setProcessing(true); setResults(null); setStatus("Reading files…");
+    await new Promise(r => setTimeout(r, 30));
+
+    const read = async fs => Promise.all(fs.map(readFileAsText));
+
+    const [actTexts, prospTexts, convTexts, tdTexts, tsTexts] = await Promise.all([
+      read(files.knockActivity), read(files.knockProspects),
+      read(files.yardiConversions), read(files.yardiTrafficDetails), read(files.yardiTrafficSheets),
+    ]);
+
+    if (!actTexts.length && !convTexts.length) {
+      setStatus("⚠️ Please upload at least the Knock Activity CSV or Yardi Conversion Ratios files.");
+      setProcessing(false); return;
+    }
+
+    setStatus("Parsing files…");
+    await new Promise(r => setTimeout(r, 50));
+
+    let knockActivity, knockResponseTime, knockCalls, knockProspects, yardiConversions, yardiTrafficDetails, yardiTrafficSheets;
+    try {
+      knockActivity      = actTexts.flatMap((t,i) => parseKnockActivity(t).map(r => ({...r, _portfolioIds: files.knockActivity[i]?._portfolioIds||[], _agent: files.knockActivity[i]?._agent||""})));
+      knockResponseTime  = (await Promise.all(files.knockResponseTime.map(readFileAsText))).flatMap(parseKnockResponseTime);
+      knockCalls         = (await Promise.all(files.knockCalls.map(readFileAsText))).flatMap(parseKnockCalls);
+      knockProspects     = prospTexts.flatMap(parseKnockProspect);
+      yardiConversions   = convTexts.flatMap(parseYardiConversion);
+      yardiTrafficDetails = tdTexts.map(parseYardiTrafficDetail);
+      yardiTrafficSheets  = tsTexts.map(parseYardiTrafficSheet);
+    } catch(parseErr) {
+      setStatus("❌ Error parsing files: " + parseErr.message);
+      setProcessing(false); return;
+    }
+
+    setStatus("Computing scores…");
+    await new Promise(r => setTimeout(r, 50));
+
+    let scored;
+    try {
+      scored = computeScores({ knockActivity, knockResponseTime, knockCalls, knockProspects, yardiConversions, yardiTrafficDetails, yardiTrafficSheets });
+    } catch(scoreErr) {
+      setStatus("❌ Error computing scores: " + scoreErr.message);
+      setProcessing(false); return;
+    }
+
+    setResults(scored);
+    const flagCount = scored.reduce((a, s) => a + s.flags.length, 0);
+    setStatus(`✅ ${scored.length} agents scored · ${flagCount} flag${flagCount !== 1 ? "s" : ""} · week of ${weekLabel}`);
+    setProcessing(false);
+  };
+
+  const filtered = results
+    ? (activeTab === "all" ? results : results.filter(r => r.portfolioId === activeTab))
+      .slice().sort((a, b) => (avg(Object.values(b.scores)) ?? 0) - (avg(Object.values(a.scores)) ?? 0))
+    : [];
+
+  const teamAvg = key => results ? avg(results.map(r => r.scores[key])) : null;
+
+  const exportExcel = () => {
+    if (!results || !window.XLSX) { alert("Please run analysis first, or wait for Excel library to load."); return; }
+    const rows = [["Agent","Portfolio","Properties","<=20 Min %","Rating","<=24 Hr %","Lead->Tour %","Tour->App %","Email Rate %","Call Rate %","Overall %","Flags"]];
+    results.forEach(r => {
+      const portfolio = PORTFOLIOS.find(p => p.id === r.portfolioId);
+      const scoreVals = Object.values(r.scores).filter(v => v !== null && v !== undefined);
+      const overall = scoreVals.length ? Math.round(scoreVals.reduce((a,b)=>a+b,0)/scoreVals.length) : null;
+      rows.push([r.agent, portfolio ? portfolio.label : "", r.properties.join(", "),
+        r.scores.resp20min ?? "", r.scores.resp20min !== null ? rating20Min(r.scores.resp20min) + "/5" : "",
+        r.scores.resp24hr ?? "", r.scores.leadToTour ?? "", r.scores.tourToApp ?? "",
+        r.scores.emailRate ?? "", r.scores.callRate ?? "", overall ?? "",
+        r.flags.length ? r.flags.join(" | ") : "✓ No flags"]);
+    });
+    const ws = window.XLSX.utils.aoa_to_sheet(rows);
+    ws["!cols"] = [14,20,28,12,10,12,14,14,14,14,12,50].map(w => ({ wch: w }));
+    const wb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(wb, ws, "Leasing Playbook");
+    window.XLSX.writeFile(wb, "Leasing_Playbook_" + new Date().toISOString().slice(0,10) + ".xlsx");
+  };
+
+
+
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#080c12", color: "#e2e8f0", fontFamily: "'DM Sans', system-ui, sans-serif", padding: "32px 24px" }}>
+      {pendingModal && <FileTagModal files={pendingModal.newFiles} onConfirm={confirmModal} onCancel={() => setPendingModal(null)} />}
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;600;700&display=swap');
+        * { box-sizing: border-box; }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #0d1117; }
+        ::-webkit-scrollbar-thumb { background: #2d3748; border-radius: 3px; }
+        button:hover { opacity: 0.85; }
+      `}</style>
+
+      {/* HEADER */}
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 32, flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <div style={{ fontSize: 11, color: "#4a5568", letterSpacing: 2, textTransform: "uppercase", marginBottom: 6 }}>Opus Management Group</div>
+          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: -0.8, lineHeight: 1.1 }}>
+            Leasing Playbook
+            <span style={{ color: "#4299e1", marginLeft: 10 }}>Dashboard</span>
+          </h1>
+          <div style={{ fontSize: 12, color: "#4a5568", marginTop: 5 }}>Week of {weekLabel}</div>
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <div style={{ background: "#0d1117", border: "1px solid #1a2535", borderRadius: 8, padding: "6px 14px", fontSize: 11, color: "#4299e1" }}>
+            {PORTFOLIOS.length} portfolios
+          </div>
+          <div style={{ background: "#0d1117", border: "1px solid #1a2535", borderRadius: 8, padding: "6px 14px", fontSize: 11, color: "#68d391" }}>
+            {PORTFOLIOS.reduce((a, p) => a + p.agents.length, 0)} agents
+          </div>
+          <div style={{ background: "#0d1117", border: "1px solid #1a2535", borderRadius: 8, padding: "6px 14px", fontSize: 11, color: "#f6ad55" }}>
+            {PORTFOLIOS.reduce((a, p) => a + p.properties.length, 0)} properties
+          </div>
+        </div>
+      </div>
+
+      {/* UPLOAD PANEL */}
+      <div style={{ background: "#0d1117", border: "1px solid #1a2535", borderRadius: 14, padding: 24, marginBottom: 20 }}>
+        <div style={{ fontSize: 11, color: "#4a5568", textTransform: "uppercase", letterSpacing: 1.5, marginBottom: 4 }}>Step 1 — Upload Weekly Reports</div>
+        <div style={{ fontSize: 12, color: "#2d3748", marginBottom: 18 }}>Drop multiple files into each zone — all properties at once</div>
+
+        <div style={{ fontSize: 10, color: "#4a5568", textTransform: "uppercase", letterSpacing: 1, marginBottom: 8 }}>Knock — All Properties (1 file each)</div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+          <MultiUploadZone label="Activity CSV" hint="+ Drop file" color="#4299e1" onFiles={fs => setFiles(f => ({...f, knockActivity: [...f.knockActivity, ...fs]}))} onRemove={idx => removeFile("knockActivity", idx)} files={files.knockActivity} />
+          <MultiUploadZone label="Response Time CSV" hint="+ Drop file" color="#76e4f7" onFiles={fs => setFiles(f => ({...f, knockResponseTime: [...f.knockResponseTime, ...fs]}))} onRemove={idx => removeFile("knockResponseTime", idx)} files={files.knockResponseTime} />
+
+        </div>
+        <div style={{ fontSize: 10, color: "#4a5568", textTransform: "uppercase", letterSpacing: 1, marginBottom: 8 }}>Knock Prospect CSVs — 1 per property (auto-matched by property name)</div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+          <MultiUploadZone label="Prospect CSVs" hint="+ Drop all 16 files at once" color="#f6ad55" onFiles={fs => setFiles(f => ({...f, knockProspects: [...f.knockProspects, ...fs]}))} onRemove={idx => removeFile("knockProspects", idx)} files={files.knockProspects} />
+        </div>
+        <div style={{ fontSize: 10, color: "#4a5568", textTransform: "uppercase", letterSpacing: 1, marginBottom: 8 }}>Yardi Reports (1 file for all properties OR 1 per property)</div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+          <MultiUploadZone label="Conversion Ratios" hint="+ Drop files" color="#68d391" onFiles={fs => setFiles(f => ({...f, yardiConversions: [...f.yardiConversions, ...fs]}))} onRemove={idx => removeFile("yardiConversions", idx)} files={files.yardiConversions} />
+          <MultiUploadZone label="Traffic Detail" hint="+ Drop files" color="#f6ad55" onFiles={fs => setFiles(f => ({...f, yardiTrafficDetails: [...f.yardiTrafficDetails, ...fs]}))} onRemove={idx => removeFile("yardiTrafficDetails", idx)} files={files.yardiTrafficDetails} />
+          <MultiUploadZone label="Traffic Sheet" hint="+ Drop files" color="#fc8181" onFiles={fs => setFiles(f => ({...f, yardiTrafficSheets: [...f.yardiTrafficSheets, ...fs]}))} onRemove={idx => removeFile("yardiTrafficSheets", idx)} files={files.yardiTrafficSheets} />
+        </div>
+      </div>
+
+      {/* RUN */}
+      <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 28 }}>
+        <button onClick={runAnalysis} disabled={processing} style={{
+          background: processing ? "#1a2535" : "linear-gradient(135deg, #2b6cb0, #4299e1)",
+          color: processing ? "#4a5568" : "#fff", border: "none", borderRadius: 10,
+          padding: "13px 32px", fontSize: 14, fontWeight: 700, cursor: processing ? "not-allowed" : "pointer",
+          letterSpacing: 0.3, transition: "all 0.2s",
+        }}>
+          {processing ? "⏳ Processing…" : "▶  Run Weekly Analysis"}
+        </button>
+        {status && <div style={{ fontSize: 13, color: "#4a5568" }}>{status}</div>}
+      </div>
+
+      {/* RESULTS */}
+      {results && (
+        <>
+          {/* Export buttons */}
+          <div style={{ display: "flex", gap: 10, marginBottom: 20 }}>
+            <button onClick={exportExcel} style={{ background: "#0a2318", border: "1px solid #276749", color: "#48bb78", borderRadius: 8, padding: "9px 20px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+              ⬇ Export Excel
+            </button>
+          </div>
+
+          {/* Summary stats */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 28 }}>
+            <StatCard label="Avg ≤20 Min Response" value={teamAvg("resp20min")} color="#76e4f7" />
+            <StatCard label="Avg ≤24 Hr Response"  value={teamAvg("resp24hr")}  color="#a78bfa" />
+            <StatCard label="Avg Lead → Tour"      value={teamAvg("leadToTour")}     color="#68d391" />
+            <StatCard label="Avg Tour → App"       value={teamAvg("tourToApp")}      color="#f6ad55" />
+            <StatCard label="Avg Email Rate"       value={teamAvg("emailRate")}      color="#4299e1" />
+            <StatCard label="Avg Call Rate"        value={teamAvg("callRate")}       color="#b794f4" />
+
+            <div style={{ background: "#0d1117", border: "1px solid #fc818130", borderRadius: 12, padding: "18px 22px", flex: "1 1 150px" }}>
+              <div style={{ fontSize: 10, color: "#4a5568", textTransform: "uppercase", letterSpacing: 1.2, marginBottom: 8 }}>Total Flags</div>
+              <div style={{ fontSize: 28, fontWeight: 800, color: "#fc8181", fontFamily: "'IBM Plex Mono', monospace" }}>
+                {results.reduce((a, r) => a + r.flags.length, 0)}
+              </div>
+            </div>
+          </div>
+
+          {/* Portfolio tabs */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 20 }}>
+            {[{ id: "all", label: "All Portfolios" }, ...PORTFOLIOS].map(p => (
+              <button key={p.id} onClick={() => setActiveTab(p.id)} style={{
+                background: activeTab === p.id ? "#1a3a5c" : "#0d1117",
+                border: activeTab === p.id ? "1px solid #4299e1" : "1px solid #1a2535",
+                color: activeTab === p.id ? "#4299e1" : "#4a5568",
+                borderRadius: 6, padding: "5px 12px", fontSize: 11, cursor: "pointer",
+                fontWeight: activeTab === p.id ? 700 : 400, transition: "all 0.15s", letterSpacing: 0.3,
+              }}>{p.label}</button>
+            ))}
+          </div>
+
+          {/* Agent cards */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {filtered.length === 0 && (
+              <div style={{ color: "#4a5568", padding: 40, textAlign: "center", fontSize: 14 }}>
+                No data found for this portfolio. Check that the uploaded files match this property.
+              </div>
+            )}
+            {filtered.map(entry => {
+              const portfolio = PORTFOLIOS.find(p => p.id === entry.portfolioId);
+              const overall = avg(Object.values(entry.scores));
+              const key = `${entry.portfolioId}-${entry.agent}`;
+              const isExpanded = expanded === key;
+              const hasFlags = entry.flags.length > 0;
+              const c = scoreColor(overall);
+
+              return (
+                <div key={key} style={{
+                  background: "#0d1117",
+                  border: hasFlags ? "1px solid #742a2a" : "1px solid #1a2535",
+                  borderRadius: 12, overflow: "hidden", transition: "border-color 0.2s",
+                }}>
+                  <div onClick={() => setExpanded(isExpanded ? null : key)} style={{
+                    display: "flex", flexWrap: "wrap", alignItems: "center",
+                    gap: 14, padding: "16px 20px", cursor: "pointer",
+                  }}>
+                    {/* Agent info */}
+                    <div style={{ flex: "0 0 210px" }}>
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>{entry.agent}</div>
+                      <div style={{ fontSize: 11, color: "#4a5568", marginTop: 2 }}>{portfolio?.label}</div>
+                      {portfolio?.properties.length > 1 && (
+                        <div style={{ fontSize: 10, color: "#2d3748", marginTop: 2 }}>
+                          {portfolio.properties.map(p => p.name).join(" · ")}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Score pills */}
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap", flex: 1, alignItems: "center" }}>
+                      <ScorePill value={entry.scores.resp20min} label="≤20 Min" rating={rating20Min(entry.scores.resp20min)} />
+                      <ScorePill value={entry.scores.resp24hr}  label="≤24 Hr" />
+                      <ScorePill value={entry.scores.leadToTour}     label="Lead→Tour" />
+                      <ScorePill value={entry.scores.tourToApp}      label="Tour→App" />
+                      <ScorePill value={entry.scores.emailRate}        label="Email Rate" />
+                      <ScorePill value={entry.scores.callRate}         label="Call Rate" />
+
+                    </div>
+
+                    {/* Overall */}
+                    <div style={{ textAlign: "right", minWidth: 70 }}>
+                      <div style={{ fontSize: 10, color: "#4a5568", marginBottom: 3, letterSpacing: 0.5 }}>OVERALL</div>
+                      <div style={{ fontSize: 22, fontWeight: 800, fontFamily: "'IBM Plex Mono', monospace", color: c.text }}>
+                        {overall !== null ? `${overall}%` : "—"}
+                      </div>
+                    </div>
+
+                    {/* Flags badge */}
+                    {hasFlags && (
+                      <div style={{
+                        background: "#742a2a", color: "#feb2b2", border: "1px solid #9b2c2c",
+                        borderRadius: 6, padding: "3px 10px", fontSize: 11, fontWeight: 700,
+                      }}>
+                        {entry.flags.length} flag{entry.flags.length !== 1 ? "s" : ""}
+                      </div>
+                    )}
+                    <div style={{ color: "#2d3748", fontSize: 14 }}>{isExpanded ? "▲" : "▼"}</div>
+                  </div>
+
+                  {/* Expanded */}
+                  {isExpanded && (
+                    <div style={{ borderTop: "1px solid #1a2535", padding: "18px 20px", background: "#080c12", display: "flex", flexWrap: "wrap", gap: 24 }}>
+                      <div style={{ flex: "1 1 200px" }}>
+                        <div style={{ fontSize: 10, color: "#4a5568", textTransform: "uppercase", letterSpacing: 1.2, marginBottom: 10 }}>Properties</div>
+                        {portfolio?.properties.map(prop => (
+                          <div key={prop.name} style={{ fontSize: 13, color: "#718096", marginBottom: 5 }}>
+                            {prop.name}
+                            <span style={{ color: "#2d3748", marginLeft: 8, fontFamily: "'IBM Plex Mono', monospace", fontSize: 11 }}>{prop.units} units</span>
+                          </div>
+                        ))}
+                      </div>
+                      {hasFlags && (
+                        <div style={{ flex: "2 1 320px" }}>
+                          <div style={{ fontSize: 10, color: "#4a5568", textTransform: "uppercase", letterSpacing: 1.2, marginBottom: 10 }}>Flags</div>
+                          {entry.flags.map((f, i) => (
+                            <div key={i} style={{ fontSize: 12, color: "#feb2b2", background: "#742a2a20", borderRadius: 6, padding: "7px 12px", marginBottom: 6, lineHeight: 1.4 }}>
+                              {f}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {!hasFlags && (
+                        <div style={{ flex: "2 1 320px", display: "flex", alignItems: "center" }}>
+                          <div style={{ fontSize: 13, color: "#276749" }}>✓ No compliance flags this week</div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<Dashboard />);
+  </script>
+</body>
+</html>
